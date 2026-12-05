@@ -1,10 +1,11 @@
-from dataclasses import dataclass, field
+from dataclasses import dataclass
+
 import numpy as np
 
 EPS = 1e-6
 
 @dataclass
-class DriftReport():
+class DriftReport:
     psi_by_feature: dict[str, float]
     drifted_features: list[str]
     drift_score: float

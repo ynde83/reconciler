@@ -1,7 +1,7 @@
 import os
 import time
 from contextlib import asynccontextmanager
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import httpx
 import pandas as pd
@@ -47,12 +47,12 @@ async def lifespan(app: FastAPI):
             model = load_model(s3, model_uri)
             app.state.run_id = os.environ["MODEL_RUN_ID"]
             app.state.model_uri = model_uri
-            app.state.loaded_at = datetime.now(timezone.utc).strftime(
+            app.state.loaded_at = datetime.now(UTC).strftime(
                 "%Y-%m-%dT%H:%M:%SZ"
             )
             app.state.model = model
             log("INFO", "model_loaded", run_id=app.state.run_id, model_uri=model_uri)
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001
             log("ERROR", "model_load_failed", model_uri=model_uri, error=str(e))
 
     log("INFO", "evaluator_forwarding", enabled=bool(EVALUATOR_URL), url=EVALUATOR_URL)

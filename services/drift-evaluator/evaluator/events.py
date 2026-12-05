@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from evaluator.drift import DriftReport
 
@@ -16,7 +16,7 @@ def build_event(report: DriftReport,
     ) -> dict:
     event_id = "evt-" + uuid.uuid4().hex[:8]
 
-    event_time = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    event_time = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
     data = {
         "model_name": model_name,

@@ -9,6 +9,7 @@ sys.path.insert(0, str(HERE.parents[3] / "scripts"))
 
 from evaluator import main
 
+
 class FakeJS:
     def __init__(self, fail=False):
         self.fail = fail

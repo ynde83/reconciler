@@ -1,10 +1,10 @@
+import io
+import json
 import os
 import sys
-import json
-import io
 import time
 import traceback
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import boto3
 import joblib
@@ -14,12 +14,11 @@ from botocore.exceptions import ClientError
 
 from trainer.train import train
 
-
 REQUIRED = ["RUN_ID", "DATASET_URI", "S3_ENDPOINT", "S3_ACCESS_KEY", "S3_SECRET_KEY"]
 
 def log(level: str, msg: str, **fields) -> None:
     record = {
-        "time": datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z"),
+        "time": datetime.now(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z"),
         "level": level,
         "service": "trainer",
         "msg": msg,
@@ -28,7 +27,7 @@ def log(level: str, msg: str, **fields) -> None:
     print(json.dumps(record), flush=True)
 
 def now_utc() -> str:
-    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 
@@ -140,12 +139,10 @@ def main() -> int:
         run(cfg, make_s3(cfg))
         log("INFO", "trainer_done", run_id=cfg["run_id"])
         return 0
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         log("ERROR", "trainer_failed", error=str(e), exc_info=traceback.format_exc())
         return 1
 
 
 if __name__ == "__main__":
     sys.exit(main())
-
-

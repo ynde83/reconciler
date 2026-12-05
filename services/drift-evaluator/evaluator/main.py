@@ -4,16 +4,17 @@ import threading
 import time
 from collections import deque
 from contextlib import asynccontextmanager
-import nats
 
+import nats
 import numpy as np
 from fastapi import FastAPI
 from pydantic import BaseModel, Field
 
+from evaluator.baseline import load_baseline, make_s3
 from evaluator.detector import DriftDetector
 from evaluator.drift import check_drift
-from evaluator.logging_json import log, setup_logging
 from evaluator.events import build_event
+from evaluator.logging_json import log, setup_logging
 from evaluator.publisher import publish_event
 
 setup_logging()
@@ -27,11 +28,20 @@ PSI_THRESHOLD = float(os.environ.get("PSI_THRESHOLD", "0.2"))
 MIN_DRIFTED_FEATURES = int(os.environ.get("MIN_DRIFTED_FEATURES", "3"))
 COOLDOWN_SEC = float(os.environ.get("COOLDOWN_SEC", "300"))
 NATS_URL = os.environ.get("NATS_URL", "nats://localhost:4222")
+MODELS_BUCKET = os.environ.get("MODELS_BUCKET", "models")
 DATASET_URI = os.environ.get("DATASET_URI", "s3://datasets/incoming/latest.parquet")
 window = deque(maxlen=WINDOW_SIZE)
 lock = threading.Lock()
 detector = DriftDetector(cooldown_sec=COOLDOWN_SEC)
-state = {"baseline": None, "baseline_run_id": None, "last_psi": {}, "drifted_features": [], "js": None, "pending_event": None}
+state = {
+    "baseline": None,
+    "baseline_run_id": None,
+    "last_psi": {},
+    "drifted_features": [],
+    "js": None,
+    "pending_event": None,
+}
+
 
 def run_check():
     with lock:
@@ -42,15 +52,20 @@ def run_check():
 
     arr = np.array(snapshot)
     by_feature = {name: arr[:, i] for i, name in enumerate(FEATURES)}
-    return check_drift(by_feature, state["baseline"], PSI_THRESHOLD, MIN_DRIFTED_FEATURES)
+    return check_drift(
+        by_feature, state["baseline"], PSI_THRESHOLD, MIN_DRIFTED_FEATURES
+    )
+
 
 def handle_report(report, now: float) -> bool:
     state["last_psi"] = {k: round(v, 4) for k, v in report.psi_by_feature.items()}
     state["drifted_features"] = report.drifted_features
     return detector.update(report.is_drift, now)
 
+
 async def on_nats_error(e: Exception):
     log("WARNING", "nats_error", error=str(e))
+
 
 async def flush_pending(js):
     event = state["pending_event"]
@@ -74,11 +89,20 @@ async def check_loop():
 
             fire = handle_report(report, time.time())
 
-            log("INFO", "drift_check", state=detector.state, window_fill=len(window),
-                max_psi=max(state["last_psi"].values()))
+            log(
+                "INFO",
+                "drift_check",
+                state=detector.state,
+                window_fill=len(window),
+                max_psi=max(state["last_psi"].values()),
+            )
             if fire:
-                log("WARNING", "drift_confirmed", drifted_features=report.drifted_features,
-                    drift_score=round(report.drift_score, 4))
+                log(
+                    "WARNING",
+                    "drift_confirmed",
+                    drifted_features=report.drifted_features,
+                    drift_score=round(report.drift_score, 4),
+                )
                 state["pending_event"] = build_event(
                     report,
                     current_run_id=state["baseline_run_id"],
@@ -88,37 +112,69 @@ async def check_loop():
                 )
 
                 await flush_pending(state["js"])
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001
             log("ERROR", "drift_check_failed", error=str(e))
+
+
+def load_baseline_from_env() -> None:
+    missing = [
+        n
+        for n in ("S3_ENDPOINT", "S3_ACCESS_KEY", "S3_SECRET_KEY")
+        if not os.environ.get(n)
+    ]
+    if missing:
+        raise RuntimeError(f"missing env: {missing}")
+    s3 = make_s3(
+        os.environ["S3_ENDPOINT"],
+        os.environ["S3_ACCESS_KEY"],
+        os.environ["S3_SECRET_KEY"],
+    )
+    run_id, baseline = load_baseline(s3, MODELS_BUCKET)
+    state["baseline"] = baseline
+    state["baseline_run_id"] = run_id
+    log("INFO", "baseline_loaded", run_id=run_id, n_features=len(baseline["features"]))
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-   try:
-       nc = await asyncio.wait_for(
-           nats.connect(NATS_URL, error_cb = on_nats_error, max_reconnect_attempts=-1),
-           timeout=5,
+    loop = asyncio.get_running_loop()
+    try:
+        await loop.run_in_executor(None, load_baseline_from_env)
+    except Exception as e:
+        log("ERROR", "baseline_load_failed", error=repr(e))
+        raise
+
+    try:
+        nc = await asyncio.wait_for(
+            nats.connect(NATS_URL, error_cb=on_nats_error, max_reconnect_attempts=-1),
+            timeout=5,
         )
-   except Exception as e:
+    except Exception as e:
         log("ERROR", "nats_connect_failed", url=NATS_URL, error=repr(e))
         raise
 
-   state["js"] = nc.jetstream()
-   log("INFO", "nats_connected", url=NATS_URL)
+    state["js"] = nc.jetstream()
+    log("INFO", "nats_connected", url=NATS_URL)
 
-   task = asyncio.create_task(check_loop())
-   yield
-   task.cancel()
-   await nc.close()
+    task = asyncio.create_task(check_loop())
+    yield
+    task.cancel()
+    await nc.close()
+
 
 app = FastAPI(title="drift-evaluator", lifespan=lifespan)
 
+
 class IngestRequest(BaseModel):
     features: list[float] = Field(min_length=10, max_length=10)
+
 
 @app.post("/ingest", status_code=202)
 def ingest(req: IngestRequest):
     with lock:
         window.append(req.features)
     return {"accepted": True}
+
 
 @app.get("/status")
 def status():

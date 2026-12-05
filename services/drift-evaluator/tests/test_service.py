@@ -9,9 +9,9 @@ sys.path.insert(0, str(HERE.parents[1]))
 sys.path.insert(0, str(HERE.parents[3] / "scripts")) 
 sys.path.insert(0, str(HERE.parents[0]))              
 
-from evaluator import main  
-from datagen import FEATURE_NAMES, generate 
-from test_psi import make_baseline_df  
+from datagen import FEATURE_NAMES, generate
+from evaluator import main
+from test_psi import make_baseline_df
 
 client = TestClient(main.app)
 

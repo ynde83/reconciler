@@ -1,10 +1,9 @@
 import argparse
-import httpx
 import time
 from collections import Counter
 
+import httpx
 from datagen import FEATURE_NAMES, generate
-
 
 # drift parameters
 SHIFT = 1.5

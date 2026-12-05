@@ -1,6 +1,8 @@
 import json
+
 from evaluator.events import SUBJECT
 from evaluator.logging_json import log
+
 
 async def publish_event(js, event: dict) -> bool:
     payload = json.dumps(event).encode()
@@ -13,7 +15,7 @@ async def publish_event(js, event: dict) -> bool:
             timeout=5,
         )
 
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         log("ERROR", "drift_event_publish_failed", event_id=event["id"], error=str(e))
         return False
 

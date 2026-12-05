@@ -1,13 +1,14 @@
-import numpy as np
 import sys
 from pathlib import Path
 
+import numpy as np
 
 HERE = Path(__file__).resolve()
 sys.path.insert(0, str(HERE.parents[1]))              # services/drift-evaluator -> пакет evaluator
 sys.path.insert(0, str(HERE.parents[3] / "scripts"))
-from evaluator.drift import bin_shares, psi, check_drift
 from datagen import FEATURE_NAMES, generate
+from evaluator.drift import bin_shares, check_drift, psi
+
 
 def make_baseline(train):
     edges = np.quantile(train, [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9])

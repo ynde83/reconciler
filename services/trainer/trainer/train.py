@@ -1,10 +1,10 @@
 import numpy as np
 import pandas as pd
-from sklearn.pipeline import Pipeline
-from sklearn.model_selection import train_test_split
 from sklearn.linear_model import LogisticRegression
-from sklearn.preprocessing import StandardScaler
 from sklearn.metrics import f1_score
+from sklearn.model_selection import train_test_split
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
 
 FEATURES = [f"f{i}" for i in range(10)]
 N_BINS = 10
@@ -48,7 +48,7 @@ def train(df: pd.DataFrame, seed: int = 42) -> tuple[Pipeline, dict, dict]:
         "metric": "f1",
         "candidate": float(f1),
         "champion": None,
-        "holdout_size": int(len(X_test)),
+        "holdout_size": len(X_test),
         "seed": seed,
     }
     baseline = compute_baseline(X_train)

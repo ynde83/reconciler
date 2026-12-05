@@ -3,7 +3,6 @@ import os
 
 import boto3
 from botocore.config import Config
-
 from datagen import generate
 
 s3 = boto3.client(
@@ -17,7 +16,7 @@ s3 = boto3.client(
 
 existing = {b["Name"] for b in s3.list_buckets()["Buckets"]}
 for bucket in ("datasets", "models"):
-     if bucket not in existing:
+    if bucket not in existing:
         s3.create_bucket(Bucket=bucket)
         print("created bucket", bucket)
 

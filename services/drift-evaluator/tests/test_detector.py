@@ -4,6 +4,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from evaluator.detector import DriftDetector
 
+
 def test_starts_in_warmup():
     assert DriftDetector(cooldown_sec=300).state == "WARMUP"
 
