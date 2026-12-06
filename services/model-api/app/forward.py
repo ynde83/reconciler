@@ -1,15 +1,19 @@
+# forwards /predict inputs to drift-evaluator in the background
 import time
 
 from app.logging_json import log
 
 ERROR_LOG_INTERVAL = 60.0
+# -inf so the first error is always logged
 _last_error_log = float("-inf")
 
 
+# True if at least interval seconds passed since the last log
 def should_log(now: float, last: float, interval: float) -> bool:
     return now - last >= interval
 
 
+# posts features to the evaluator, never raises, logs errors at most once per interval
 async def forward_to_evaluator(client, url: str, features: list[float]):
     global _last_error_log
     if not url:

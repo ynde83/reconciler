@@ -1,3 +1,5 @@
+# model-api: serves predictions and forwards inputs to drift-evaluator
+import math
 import os
 import time
 from contextlib import asynccontextmanager
@@ -24,11 +26,15 @@ MODEL_ENV = [
     "S3_SECRET_KEY",
 ]
 
+# empty means forwarding is off
 EVALUATOR_URL = os.environ.get("EVALUATOR_URL", "")
 
 EVALUATOR_TIMEOUT = 0.3
 
+DECISION_THRESHOLD = 0.5
 
+
+# startup: http client, then the model from s3; on failure the process stays up with /ready 503
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     app.state.http = httpx.AsyncClient(timeout=EVALUATOR_TIMEOUT)
@@ -47,9 +53,8 @@ async def lifespan(app: FastAPI):
             model = load_model(s3, model_uri)
             app.state.run_id = os.environ["MODEL_RUN_ID"]
             app.state.model_uri = model_uri
-            app.state.loaded_at = datetime.now(UTC).strftime(
-                "%Y-%m-%dT%H:%M:%SZ"
-            )
+            app.state.loaded_at = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+            # set last: /ready is 503 until the model is here
             app.state.model = model
             log("INFO", "model_loaded", run_id=app.state.run_id, model_uri=model_uri)
         except Exception as e:  # noqa: BLE001
@@ -71,6 +76,7 @@ app.state.loaded_at = None
 app.state.http = None
 
 
+# exactly 10 numbers, otherwise 422
 class PredictRequest(BaseModel):
     features: list[float] = Field(min_length=10, max_length=10)
 
@@ -81,11 +87,13 @@ class PredictResponse(BaseModel):
     run_id: str
 
 
+# liveness, always 200
 @app.get("/health")
 def health():
     return {"status": "ok"}
 
 
+# readiness, 200 only when the model is loaded
 @app.get("/ready")
 def ready():
     if app.state.model is None:
@@ -93,6 +101,7 @@ def ready():
     return {"status": "ready"}
 
 
+# which model is serving, used to tell blue from green
 @app.get("/model-info")
 def model_info():
     if app.state.model is None:
@@ -104,15 +113,19 @@ def model_info():
     }
 
 
+# predicts class and probability, then forwards the input to the evaluator in the background
 @app.post("/predict", response_model=PredictResponse)
 def predict(req: PredictRequest, background_tasks: BackgroundTasks):
     if app.state.model is None:
         raise HTTPException(status_code=503, detail="model not loaded")
+    # python json accepts NaN and Infinity, the model fails on them
+    if not all(math.isfinite(x) for x in req.features):
+        raise HTTPException(status_code=422, detail="features must be finite numbers")
 
     started = time.perf_counter()
     X = pd.DataFrame([req.features], columns=FEATURES)
     proba = float(app.state.model.predict_proba(X)[0][1])
-    prediction = int(proba >= 0.5)
+    prediction = int(proba >= DECISION_THRESHOLD)
     log(
         "INFO",
         "predict_ok",

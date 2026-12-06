@@ -1,3 +1,4 @@
+# loads the model from s3
 import io
 
 import boto3
@@ -5,6 +6,7 @@ import joblib
 from botocore.config import Config
 
 
+# "s3://bucket/key" -> ("bucket", "key")
 def parse_s3_uri(uri: str) -> tuple[str, str]:
     if not uri.startswith("s3://"):
         raise ValueError(f"bad s3 uri, expected s3:// : {uri}")
@@ -20,6 +22,7 @@ def parse_s3_uri(uri: str) -> tuple[str, str]:
     return bucket, key
 
 
+# s3 client for minio
 def make_s3(endpoint: str, access_key: str, secret_key: str):
     return boto3.client(
         "s3",
@@ -31,6 +34,7 @@ def make_s3(endpoint: str, access_key: str, secret_key: str):
     )
 
 
+# downloads model.joblib and unpickles it in memory, nothing is written to disk
 def load_model(s3, uri: str):
     bucket, key = parse_s3_uri(uri)
     body = s3.get_object(Bucket=bucket, Key=key)["Body"].read()

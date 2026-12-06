@@ -1,3 +1,4 @@
+# builds the drift cloudevent, format fixed by contracts/drift-detected.schema.json
 import uuid
 from datetime import UTC, datetime
 
@@ -7,15 +8,19 @@ SUBJECT = "mlops.drift.detected"
 EVENT_TYPE = "com.selfheal.drift.detected.v1"
 SOURCE = "/mlops/drift-evaluator"
 
-def build_event(report: DriftReport,
+
+# builds the event dict, the id is generated once and reused on resend
+def build_event(
+    report: DriftReport,
     current_run_id: str,
     dataset_uri: str,
     threshold: float,
     window_size: int,
     model_name: str = "churn-clf",
-    ) -> dict:
+) -> dict:
     event_id = "evt-" + uuid.uuid4().hex[:8]
 
+    # utc with Z suffix
     event_time = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
     data = {
@@ -29,7 +34,6 @@ def build_event(report: DriftReport,
         "dataset_uri": dataset_uri,
     }
 
-
     return {
         "specversion": "1.0",
         "id": event_id,
@@ -40,6 +44,8 @@ def build_event(report: DriftReport,
         "data": data,
     }
 
+
+# prints a sample event: python -m evaluator.events
 if __name__ == "__main__":
     import json
 
@@ -50,5 +56,7 @@ if __name__ == "__main__":
         is_drift=True,
     )
 
-    event = build_event(report, "run-0001", "s3://datasets/incoming/latest.parquet", 0.2, 500)
+    event = build_event(
+        report, "run-0001", "s3://datasets/incoming/latest.parquet", 0.2, 500
+    )
     print(json.dumps(event, indent=2))

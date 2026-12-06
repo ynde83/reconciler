@@ -1,3 +1,4 @@
+# fake clients for model-api: sends normal or drifted rows at a fixed rate
 import argparse
 import time
 from collections import Counter
@@ -5,10 +6,9 @@ from collections import Counter
 import httpx
 from datagen import FEATURE_NAMES, generate
 
-# drift parameters
+# same drift as datasets/incoming/latest.parquet
 SHIFT = 1.5
 CONCEPT = "v2"
-
 
 REPORT_EVERY_SEC = 10
 
@@ -23,7 +23,9 @@ def parse_args():
     return p.parse_args()
 
 
+# n rows of 10 features, no y column
 def make_rows(n, drift, seed):
+    # keyword args: the second positional arg of generate is shift
     if drift == "shift":
         df = generate(n, shift=SHIFT, concept=CONCEPT, seed=seed)
     else:
@@ -31,12 +33,18 @@ def make_rows(n, drift, seed):
     return df[FEATURE_NAMES].values.tolist()
 
 
+# posts rows to /predict at rps and counts responses as 2xx / 4xx / 5xx / error
 def run(rows, target, rps):
     counts = Counter()
-    last_report = time.monotonic()
+    start = time.monotonic()
+    last_report = start
 
     with httpx.Client(timeout=2) as http:
-        for row in rows:
+        for i, row in enumerate(rows):
+            # request i goes out at start + i / rps, request time included
+            send_at = start + i / rps
+            time.sleep(max(0.0, send_at - time.monotonic()))
+
             try:
                 r = http.post(f"{target}/predict", json={"features": row})
                 counts[f"{r.status_code // 100}xx"] += 1
@@ -47,8 +55,6 @@ def run(rows, target, rps):
             if now - last_report >= REPORT_EVERY_SEC:
                 print(dict(counts), flush=True)
                 last_report = now
-
-            time.sleep(1 / rps)
 
     print("done:", dict(counts), flush=True)
     return counts
