@@ -76,3 +76,12 @@ def test_string_failure():
     body = {"features": ["abc"] + [0.0] * 9}
     r = client.post("predict", json=body)
     assert r.status_code == 422
+
+
+# raw body: json= can't encode NaN
+def test_predict_rejects_nan(loaded):
+    body = '{"features": [NaN, 0, 0, 0, 0, 0, 0, 0, 0, 0]}'
+    r = client.post(
+        "/predict", content=body, headers={"content-type": "application/json"}
+    )
+    assert r.status_code == 422
