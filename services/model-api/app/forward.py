@@ -8,12 +8,12 @@ ERROR_LOG_INTERVAL = 60.0
 _last_error_log = float("-inf")
 
 
-# True if at least interval seconds passed since the last log
+# return true if the interval passed since the last log
 def should_log(now: float, last: float, interval: float) -> bool:
     return now - last >= interval
 
 
-# posts features to the evaluator, never raises, logs errors at most once per interval
+# post features to the evaluator, never raise
 async def forward_to_evaluator(client, url: str, features: list[float]):
     global _last_error_log
     if not url:

@@ -49,7 +49,7 @@ state = {
 }
 
 
-# checks the current window against the baseline, None if too early
+# check the window against the baseline, none if too early
 def run_check():
     # copy under the lock, compute without it
     with lock:
@@ -65,19 +65,19 @@ def run_check():
     )
 
 
-# saves the report for /status and returns True when the detector fires
+# store the report for /status and feed the detector
 def handle_report(report, now: float) -> bool:
     state["last_psi"] = {k: round(v, 4) for k, v in report.psi_by_feature.items()}
     state["drifted_features"] = report.drifted_features
     return detector.update(report.is_drift, now)
 
 
-# logs nats connection errors as json instead of nats-py tracebacks
+# log nats errors as json
 async def on_nats_error(e: Exception):
     log("WARNING", "nats_error", error=str(e))
 
 
-# publishes the pending event, keeps it for the next check if publish fails
+# publish the pending event, keep it on failure
 async def flush_pending(js):
     event = state["pending_event"]
     if event is None:
@@ -87,7 +87,7 @@ async def flush_pending(js):
         state["pending_event"] = None
 
 
-# background loop: resend pending event, check the window, publish on confirmed drift
+# run drift checks on a timer and publish confirmed drift
 async def check_loop():
     loop = asyncio.get_running_loop()
     while True:
@@ -129,7 +129,7 @@ async def check_loop():
             log("ERROR", "drift_check_failed", error=str(e))
 
 
-# loads the champion's baseline using S3_* env, raises if env or s3 is missing
+# load the champion's baseline using s3 env
 def load_baseline_from_env() -> None:
     missing = [
         n
@@ -149,7 +149,7 @@ def load_baseline_from_env() -> None:
     log("INFO", "baseline_loaded", run_id=run_id, n_features=len(baseline["features"]))
 
 
-# startup: baseline, nats, check loop; exits if baseline or nats is unavailable
+# load baseline, connect to nats and start the check loop
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     loop = asyncio.get_running_loop()
@@ -181,11 +181,12 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="drift-evaluator", lifespan=lifespan)
 
 
+# accept exactly 10 features
 class IngestRequest(BaseModel):
     features: list[float] = Field(min_length=10, max_length=10)
 
 
-# adds one input vector to the window
+# add one input row to the window
 @app.post("/ingest", status_code=202)
 def ingest(req: IngestRequest):
     with lock:
@@ -193,7 +194,7 @@ def ingest(req: IngestRequest):
     return {"accepted": True}
 
 
-# current detector state, last psi and cooldown, always 200
+# report detector state, last psi and cooldown
 @app.get("/status")
 def status():
     with lock:

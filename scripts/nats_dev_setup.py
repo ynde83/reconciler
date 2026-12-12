@@ -5,6 +5,7 @@ import nats
 from nats.js.api import StreamConfig
 
 
+# create the MLOPS stream if it does not exist
 async def main():
     nc = await nats.connect(os.environ.get("NATS_URL", "nats://localhost:4222"))
     js = nc.jetstream()

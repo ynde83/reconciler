@@ -7,7 +7,7 @@ import numpy as np
 EPS = 1e-6
 
 
-# result of one window check
+# hold the result of one window check
 @dataclass
 class DriftReport:
     psi_by_feature: dict[str, float]
@@ -16,7 +16,7 @@ class DriftReport:
     is_drift: bool
 
 
-# splits values into bins by baseline edges and returns the share of each bin
+# split values into baseline bins and return bin shares
 def bin_shares(values: np.ndarray, inner_edges: np.ndarray) -> np.ndarray:
     values = np.asarray(values, dtype=float)
     # drop nan and inf
@@ -32,7 +32,7 @@ def bin_shares(values: np.ndarray, inner_edges: np.ndarray) -> np.ndarray:
     return counts / counts.sum()
 
 
-# psi of one feature: baseline shares vs shares in the window
+# compute psi of one feature against baseline shares
 def psi(expected_probs, actual_values, inner_edges):
     actual_probs = bin_shares(actual_values, inner_edges)
 
@@ -49,7 +49,7 @@ def psi(expected_probs, actual_values, inner_edges):
     return float(value)
 
 
-# psi for every baseline feature, drift if at least min_drifted features exceed the threshold
+# compute psi per feature and flag drift
 def check_drift(
     window: dict[str, np.ndarray],
     baseline: dict,

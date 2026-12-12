@@ -10,6 +10,7 @@ from datagen import FEATURE_NAMES, generate
 from evaluator.drift import bin_shares, check_drift, psi
 
 
+# build edges and shares for one feature
 def make_baseline(train):
     edges = np.quantile(train, [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9])
     probs = bin_shares(train, edges)
@@ -29,7 +30,8 @@ def test_shift_high_psi():  #tests how psi func calculate high drift value
     edges, probs = make_baseline(train)
     assert psi(probs, window, edges) > 0.2
 
-def make_baseline_df(df):   #baseline to df format
+# build a baseline dict from a dataframe
+def make_baseline_df(df):
     features = {}
     for name in FEATURE_NAMES:
         values = df[name].to_numpy()
@@ -37,6 +39,7 @@ def make_baseline_df(df):   #baseline to df format
         features[name] = {"edges": edges.tolist(), "props": bin_shares(values, edges).tolist()}
     return {"features": features}
 
+# turn a dataframe into a window dict
 def to_window(df):
     return {name: df[name].to_numpy() for name in FEATURE_NAMES}
 

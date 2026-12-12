@@ -20,6 +20,7 @@ REPORT = DriftReport(
     is_drift=True,
 )
 
+# build an event from a sample report
 def make_event():
     return build_event(REPORT, "run-0001", "s3://datasets/incoming/latest.parquet", 0.2, 500)
 

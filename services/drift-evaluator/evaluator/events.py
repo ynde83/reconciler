@@ -9,7 +9,7 @@ EVENT_TYPE = "com.selfheal.drift.detected.v1"
 SOURCE = "/mlops/drift-evaluator"
 
 
-# builds the event dict, the id is generated once and reused on resend
+# build the drift cloudevent with a fresh id
 def build_event(
     report: DriftReport,
     current_run_id: str,

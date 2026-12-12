@@ -7,8 +7,7 @@ from evaluator.logging_json import log
 PUBLISH_TIMEOUT_SEC = 5
 
 
-# publishes the event and waits for the stream ack, returns False instead of raising
-# Nats-Msg-Id = event id, so a resent event is dropped as a duplicate
+# publish with nats-msg-id dedup, return false on failure
 async def publish_event(js, event: dict) -> bool:
     payload = json.dumps(event).encode()
 
@@ -42,6 +41,7 @@ if __name__ == "__main__":
 
     import nats
 
+    # send one event twice to check dedup
     async def demo():
         from evaluator.logging_json import setup_logging
 

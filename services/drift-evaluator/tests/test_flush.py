@@ -10,11 +10,13 @@ sys.path.insert(0, str(HERE.parents[3] / "scripts"))
 from evaluator import main
 
 
+# fake jetstream that records or fails publishes
 class FakeJS:
     def __init__(self, fail=False):
         self.fail = fail
         self.sent = []
 
+    # record the msg id or raise when failing
     async def publish(self, subject, payload, headers=None, timeout=None):
         if self.fail:
             raise TimeoutError("nats unavailable")

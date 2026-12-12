@@ -7,8 +7,9 @@ from datetime import UTC, datetime
 SERVICE = "drift-evaluator"
 
 
-# formats a log record as one json line
+# format log records as single json lines
 class JsonFormatter(logging.Formatter):
+    # render one record as a json string
     def format(self, record: logging.LogRecord) -> str:
         data = {
             "time": datetime.fromtimestamp(record.created, UTC)
@@ -42,7 +43,7 @@ class JsonFormatter(logging.Formatter):
         return json.dumps(data, default=str)
 
 
-# routes all logs, uvicorn included, to stdout through JsonFormatter
+# send all logs, uvicorn included, to stdout as json
 def setup_logging():
     handler = logging.StreamHandler(sys.stdout)
     handler.setFormatter(JsonFormatter())
@@ -60,6 +61,6 @@ def setup_logging():
 logger = logging.getLogger(SERVICE)
 
 
-# log("INFO", "model_loaded", run_id=...), extra fields go into the json as is
+# log a message with extra json fields
 def log(level: str, msg: str, **fields):
     logger.log(getattr(logging, level), msg, extra={"fields": fields})

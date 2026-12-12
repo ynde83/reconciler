@@ -5,7 +5,7 @@ import boto3
 from botocore.config import Config
 
 
-# "s3://bucket/key" -> ("bucket", "key")
+# split s3 uri into bucket and key
 def parse_s3_uri(uri: str) -> tuple[str, str]:
     if not uri.startswith("s3://"):
         raise ValueError(f"bad s3 uri, expected s3:// : {uri}")
@@ -15,7 +15,7 @@ def parse_s3_uri(uri: str) -> tuple[str, str]:
     return bucket, key
 
 
-# s3 client for minio
+# create s3 client for minio
 def make_s3(endpoint: str, access_key: str, secret_key: str):
     return boto3.client(
         "s3",
@@ -27,12 +27,12 @@ def make_s3(endpoint: str, access_key: str, secret_key: str):
     )
 
 
-# downloads a json object and returns it as a dict
+# download a json object as a dict
 def _get_json(s3, bucket: str, key: str) -> dict:
     return json.loads(s3.get_object(Bucket=bucket, Key=key)["Body"].read())
 
 
-# reads current.json, follows baseline_uri and returns (run_id, baseline)
+# read current.json and load the champion's baseline
 def load_baseline(s3, models_bucket: str = "models") -> tuple[str, dict]:
     current = _get_json(s3, models_bucket, "current.json")
     bucket, key = parse_s3_uri(current["baseline_uri"])
