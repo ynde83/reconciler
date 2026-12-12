@@ -16,6 +16,7 @@ client = TestClient(app)
 GOOD = {"features": [0.0] * 10}  # correct response
 
 
+# train a tiny model for tests
 def make_model():
     rng = np.random.default_rng(0)
     X = pd.DataFrame(rng.normal(size=(200, 10)), columns=FEATURES)
@@ -23,6 +24,7 @@ def make_model():
     return make_pipeline(StandardScaler(), LogisticRegression()).fit(X, y)
 
 
+# put a model into app state for one test
 @pytest.fixture
 def loaded():
     app.state.model = make_model()

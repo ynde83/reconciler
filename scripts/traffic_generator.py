@@ -13,6 +13,7 @@ CONCEPT = "v2"
 REPORT_EVERY_SEC = 10
 
 
+# parse cli args
 def parse_args():
     p = argparse.ArgumentParser(description="Traffic generator for model-api")
     p.add_argument("--rps", type=float, default=5)
@@ -23,7 +24,7 @@ def parse_args():
     return p.parse_args()
 
 
-# n rows of 10 features, no y column
+# build n feature rows without y
 def make_rows(n, drift, seed):
     # keyword args: the second positional arg of generate is shift
     if drift == "shift":
@@ -33,7 +34,7 @@ def make_rows(n, drift, seed):
     return df[FEATURE_NAMES].values.tolist()
 
 
-# posts rows to /predict at rps and counts responses as 2xx / 4xx / 5xx / error
+# post rows to /predict at a fixed rate and count responses
 def run(rows, target, rps):
     counts = Counter()
     start = time.monotonic()
@@ -60,6 +61,7 @@ def run(rows, target, rps):
     return counts
 
 
+# generate rows and send them to model-api
 def main():
     args = parse_args()
     n = int(args.rps * args.duration)

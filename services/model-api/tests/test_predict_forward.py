@@ -13,6 +13,7 @@ from test_forward import FakeClient
 GOOD = {"features": [0.5] * 10}
 
 
+# load a model and enable forwarding for one test
 @pytest.fixture
 def forwarding(monkeypatch):
     monkeypatch.setattr(main, "EVALUATOR_URL", "http://evaluator/ingest")

@@ -34,7 +34,7 @@ EVALUATOR_TIMEOUT = 0.3
 DECISION_THRESHOLD = 0.5
 
 
-# startup: http client, then the model from s3; on failure the process stays up with /ready 503
+# create http client and load the model, stay up on failure
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     app.state.http = httpx.AsyncClient(timeout=EVALUATOR_TIMEOUT)
@@ -76,24 +76,25 @@ app.state.loaded_at = None
 app.state.http = None
 
 
-# exactly 10 numbers, otherwise 422
+# accept exactly 10 features
 class PredictRequest(BaseModel):
     features: list[float] = Field(min_length=10, max_length=10)
 
 
+# return class, probability and run_id
 class PredictResponse(BaseModel):
     prediction: int
     proba: float
     run_id: str
 
 
-# liveness, always 200
+# report liveness
 @app.get("/health")
 def health():
     return {"status": "ok"}
 
 
-# readiness, 200 only when the model is loaded
+# report readiness, 200 only with a loaded model
 @app.get("/ready")
 def ready():
     if app.state.model is None:
@@ -101,7 +102,7 @@ def ready():
     return {"status": "ready"}
 
 
-# which model is serving, used to tell blue from green
+# report which model is serving
 @app.get("/model-info")
 def model_info():
     if app.state.model is None:
@@ -113,7 +114,7 @@ def model_info():
     }
 
 
-# predicts class and probability, then forwards the input to the evaluator in the background
+# predict and forward the input to the evaluator
 @app.post("/predict", response_model=PredictResponse)
 def predict(req: PredictRequest, background_tasks: BackgroundTasks):
     if app.state.model is None:

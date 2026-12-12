@@ -20,6 +20,7 @@ W_V2 = W_BASE * np.array([1, 1, 1, -1, 1, 1, 1, 1, 1, -1])
 WEIGHTS = {"base": W_BASE, "v2": W_V2}
 
 
+# generate labeled rows with optional shift and concept drift
 def generate(
     n: int, shift: float = 0.0, concept: str = "base", seed: int = 42
 ) -> pd.DataFrame:  # generate data
@@ -41,6 +42,7 @@ def generate(
     return df
 
 
+# write a generated dataset to parquet from cli args
 def main() -> None:
     p = argparse.ArgumentParser(description="generation of parquet dataset")
     p.add_argument("--n", type=int, default=5000)

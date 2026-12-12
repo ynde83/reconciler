@@ -10,10 +10,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from evaluator.baseline import load_baseline, parse_s3_uri
 
 
+# fake s3 serving stored json
 class FakeS3:
     def __init__(self, objects: dict):
         self.objects = objects
 
+    # return a stored object as a body stream
     def get_object(self, Bucket, Key):
         return {"Body": io.BytesIO(json.dumps(self.objects[(Bucket, Key)]).encode())}
 

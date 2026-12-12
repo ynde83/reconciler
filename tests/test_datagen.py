@@ -1,4 +1,4 @@
-"""Проверяем главное требование M1.1: дрейф реально роняет F1 старой модели."""
+# check that drift really hurts the old model (M1.1)
 import sys
 from pathlib import Path
 
@@ -13,6 +13,7 @@ from datagen import generate
 FEATS = [f"f{i}" for i in range(10)]
 
 
+# fit a simple model on a dataframe
 def _fit(df):
     return make_pipeline(StandardScaler(), LogisticRegression()).fit(df[FEATS], df["y"])
 

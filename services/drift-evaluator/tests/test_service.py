@@ -16,6 +16,7 @@ from test_psi import make_baseline_df
 client = TestClient(main.app)
 
 
+# reset window, baseline and detector around each test
 @pytest.fixture(autouse=True)
 def clean():
     main.window.clear()
@@ -26,6 +27,7 @@ def clean():
     main.window.clear()
 
 
+# send every row of a dataframe to /ingest
 def fill(df):
     for row in df[FEATURE_NAMES].to_numpy():
         assert client.post("/ingest", json={"features": row.tolist()}).status_code == 202

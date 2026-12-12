@@ -13,12 +13,14 @@ URL = "http://evaluator/ingest"
 ROW = [0.0] * 10
 
 
+# fake http client that records or fails posts
 class FakeClient:
     def __init__(self, fail=False, status=202):
         self.fail = fail
         self.status = status
         self.calls = []
 
+    # record the body or raise when failing
     async def post(self, url, json=None):
         if self.fail:
             raise httpx.ConnectError("evaluator down")
