@@ -96,14 +96,50 @@ def object_exists(s3, bucket: str, key: str) -> bool:
         raise
 
 
+# upload bytes and check the stored size matches
+def upload_checked(
+    s3,
+    bucket: str,
+    key: str,
+    body: bytes,
+    content_type: str = "application/octet-stream",
+) -> None:
+    s3.put_object(Bucket=bucket, Key=key, Body=body, ContentType=content_type)
+    size = s3.head_object(Bucket=bucket, Key=key)["ContentLength"]
+    if size != len(body):
+        raise RuntimeError(f"size mismatch for {key}: sent {len(body)}, stored {size}")
+
+
 # upload a dict as json
 def put_json(s3, bucket: str, key: str, data: dict) -> None:
-    s3.put_object(
-        Bucket=bucket,
-        Key=key,
-        Body=json.dumps(data, indent=2).encode(),
-        ContentType="application/json",
+    upload_checked(
+        s3, bucket, key, json.dumps(data, indent=2).encode(), "application/json"
     )
+
+
+# point current.json at this run
+def write_pointer(s3, bucket: str, run_id: str) -> None:
+    prefix = f"runs/{run_id}"
+    put_json(
+        s3,
+        bucket,
+        "current.json",
+        {
+            "run_id": run_id,
+            "model_uri": f"s3://{bucket}/{prefix}/model.joblib",
+            "baseline_uri": f"s3://{bucket}/{prefix}/baseline_stats.json",
+            "updated_at": now_utc(),
+        },
+    )
+    log("INFO", "current_pointer_written", run_id=run_id)
+
+
+# run_id from current.json, none if there is no champion yet
+def current_run_id(s3, bucket: str):
+    if not object_exists(s3, bucket, "current.json"):
+        return None
+    body = s3.get_object(Bucket=bucket, Key="current.json")["Body"].read()
+    return json.loads(body)["run_id"]
 
 
 # download parquet into a dataframe
@@ -131,7 +167,16 @@ def run(cfg: dict, s3) -> None:
     bucket = cfg["models_bucket"]
     prefix = f"runs/{run_id}"
 
+    # bootstrap must not replace a champion picked by the gate
+    if cfg["bootstrap"]:
+        existing = current_run_id(s3, bucket)
+        if existing is not None and existing != run_id:
+            raise RuntimeError(f"bootstrap refused: current.json points to {existing}")
+
     if object_exists(s3, bucket, f"{prefix}/metrics.json"):
+        # finish a bootstrap that crashed after metrics.json
+        if cfg["bootstrap"] and not object_exists(s3, bucket, "current.json"):
+            write_pointer(s3, bucket, run_id)
         log("INFO", "run_already_completed", run_id=run_id)
         return
 
@@ -142,7 +187,7 @@ def run(cfg: dict, s3) -> None:
 
     # bootstrap trains on the base data alone, there is no champion yet
     if cfg["bootstrap"]:
-        base_df, champion = None, None
+        base_df, champion, champion_run_id = None, None, None
     else:
         base_df = read_parquet(s3, cfg["base_dataset_uri"])
         champion, champion_run_id = load_champion(s3, bucket)
@@ -165,12 +210,13 @@ def run(cfg: dict, s3) -> None:
 
     buf = io.BytesIO()
     joblib.dump(model, buf)
-    s3.put_object(Bucket=bucket, Key=f"{prefix}/model.joblib", Body=buf.getvalue())
+    upload_checked(s3, bucket, f"{prefix}/model.joblib", buf.getvalue())
     put_json(s3, bucket, f"{prefix}/baseline_stats.json", baseline)
 
     metrics.update(
         {
             "run_id": run_id,
+            "champion_run_id": champion_run_id,
             "trained_on": cfg["dataset_uri"],
             "duration_sec": round(time.monotonic() - started, 1),
             "finished_at": now_utc(),
@@ -180,18 +226,7 @@ def run(cfg: dict, s3) -> None:
     log("INFO", "artifacts_uploaded", run_id=run_id, prefix=f"s3://{bucket}/{prefix}/")
 
     if cfg["bootstrap"]:
-        put_json(
-            s3,
-            bucket,
-            "current.json",
-            {
-                "run_id": run_id,
-                "model_uri": f"s3://{bucket}/{prefix}/model.joblib",
-                "baseline_uri": f"s3://{bucket}/{prefix}/baseline_stats.json",
-                "updated_at": now_utc(),
-            },
-        )
-        log("INFO", "current_pointer_written", run_id=run_id)
+        write_pointer(s3, bucket, run_id)
 
 
 # run the trainer, exit 1 on any error

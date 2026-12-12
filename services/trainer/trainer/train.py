@@ -55,7 +55,9 @@ def train(
         stratify=mixed["y"],
     )
     X_train, y_train = train_part[FEATURES], train_part["y"]
-    X_test, y_test = test_part[FEATURES], test_part["y"]
+    # score on new rows only: the champion was trained on the base rows
+    new_test = test_part[test_part["is_new"]]
+    X_test, y_test = new_test[FEATURES], new_test["y"]
 
     pipe = Pipeline(
         [
