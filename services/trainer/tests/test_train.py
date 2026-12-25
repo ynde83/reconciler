@@ -1,16 +1,16 @@
-import pytest
-import numpy as np
-import pandas as pd
 import sys
 from pathlib import Path
+
+import pytest
 
 HERE = Path(__file__).resolve()
 
 sys.path.insert(0, str(HERE.parents[1]))
 sys.path.insert(0, str(HERE.parents[3] / "scripts"))
 
-from trainer.train import train, FEATURES
 from datagen import generate
+from trainer.train import FEATURES, train
+
 
 def test_deterministic():
     df = generate(2000)

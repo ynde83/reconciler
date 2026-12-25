@@ -1,21 +1,25 @@
+# json logging: one json object per line, uvicorn logs included
 import json
 import logging
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 SERVICE = "model-api"
 
 
+# format log records as single json lines
 class JsonFormatter(logging.Formatter):
+    # render one record as a json string
     def format(self, record: logging.LogRecord) -> str:
         data = {
-            "time": datetime.fromtimestamp(record.created, timezone.utc)
+            "time": datetime.fromtimestamp(record.created, UTC)
             .isoformat(timespec="milliseconds")
             .replace("+00:00", "Z"),
             "level": record.levelname,
             "service": SERVICE,
         }
 
+        # uvicorn access line -> separate fields
         if (
             record.name == "uvicorn.access"
             and isinstance(record.args, tuple)
@@ -39,6 +43,7 @@ class JsonFormatter(logging.Formatter):
         return json.dumps(data, default=str)
 
 
+# send all logs, uvicorn included, to stdout as json
 def setup_logging():
     handler = logging.StreamHandler(sys.stdout)
     handler.setFormatter(JsonFormatter())
@@ -56,5 +61,6 @@ def setup_logging():
 logger = logging.getLogger(SERVICE)
 
 
+# log a message with extra json fields
 def log(level: str, msg: str, **fields):
-    logger.info(getattr(logging, level), msg, extra={"fields": fields})
+    logger.log(getattr(logging, level), msg, extra={"fields": fields})
