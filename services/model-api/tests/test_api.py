@@ -1,3 +1,4 @@
+import re
 import sys
 from pathlib import Path
 
@@ -10,13 +11,13 @@ from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
 from app.main import FEATURES, app
 
 client = TestClient(app)
-GOOD = {"features": [0.0] * 10}  # correct response
+GOOD = {"features": [0.0] * 10}
 
 
-# train a tiny model for tests
 def make_model():
     rng = np.random.default_rng(0)
     X = pd.DataFrame(rng.normal(size=(200, 10)), columns=FEATURES)
@@ -24,7 +25,6 @@ def make_model():
     return make_pipeline(StandardScaler(), LogisticRegression()).fit(X, y)
 
 
-# put a model into app state for one test
 @pytest.fixture
 def loaded():
     app.state.model = make_model()
@@ -55,9 +55,10 @@ def test_wrong_lenth():
 
 
 def test_predict_with_model(loaded):
-    r = client.post("/predict", json=GOOD)
-    assert r.status_code == 200
-    body = r.json()
+    response = client.post("/predict", json=GOOD)
+
+    assert response.status_code == 200
+    body = response.json()
     assert body["prediction"] in (0, 1)
     assert 0 <= body["proba"] <= 1
     assert body["run_id"] == "run-test"
@@ -70,20 +71,52 @@ def test_ready_and_info_with_model(loaded):
 
 def test_too_many_features():
     body = {"features": [0.0] * 11}
-    r = client.post("/predict", json=body)
-    assert r.status_code == 422
+    response = client.post("/predict", json=body)
+
+    assert response.status_code == 422
 
 
 def test_string_failure():
     body = {"features": ["abc"] + [0.0] * 9}
-    r = client.post("predict", json=body)
-    assert r.status_code == 422
+    response = client.post("/predict", json=body)
+
+    assert response.status_code == 422
 
 
-# raw body: json= can't encode NaN
 def test_predict_rejects_nan(loaded):
     body = '{"features": [NaN, 0, 0, 0, 0, 0, 0, 0, 0, 0]}'
-    r = client.post(
-        "/predict", content=body, headers={"content-type": "application/json"}
+    response = client.post(
+        "/predict",
+        content=body,
+        headers={"content-type": "application/json"},
     )
-    assert r.status_code == 422
+
+    assert response.status_code == 422
+
+
+def test_metrics_endpoint():
+    response = client.get("/metrics")
+
+    assert response.status_code == 200
+    assert "model_api_http_requests_total" in response.text
+    assert "model_api_http_request_duration_seconds" in response.text
+
+
+def test_metrics_count_requests():
+    before = client.get("/metrics").text
+
+    client.get("/health")
+
+    after = client.get("/metrics").text
+
+    pattern = (
+        r'model_api_http_requests_total\{[^}]*endpoint="/health"[^}]*\}\s+([\d.]+)'
+    )
+
+    before_match = re.search(pattern, before)
+    after_match = re.search(pattern, after)
+
+    before_count = float(before_match.group(1)) if before_match else 0
+    after_count = float(after_match.group(1)) if after_match else 0
+
+    assert after_count == before_count + 1

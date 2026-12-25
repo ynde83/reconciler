@@ -7,7 +7,8 @@ from datetime import UTC, datetime
 
 import httpx
 import pandas as pd
-from fastapi import BackgroundTasks, FastAPI, HTTPException
+from fastapi import BackgroundTasks, FastAPI, HTTPException, Request, Response
+from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest
 from pydantic import BaseModel, Field
 
 from app.forward import forward_to_evaluator
@@ -32,6 +33,18 @@ EVALUATOR_URL = os.environ.get("EVALUATOR_URL", "")
 EVALUATOR_TIMEOUT = 0.3
 
 DECISION_THRESHOLD = 0.5
+
+REQUEST_COUNT = Counter(
+    "model_api_http_requests_total",
+    "Total HTTP requests",
+    ["method", "endpoint", "status"],
+)
+
+REQUEST_LATENCY = Histogram(
+    "model_api_http_request_duration_seconds",
+    "HTTP request duration in seconds",
+    ["method", "endpoint"],
+)
 
 
 # create http client and load the model, stay up on failure
@@ -76,6 +89,34 @@ app.state.loaded_at = None
 app.state.http = None
 
 
+@app.middleware("http")
+async def track_requests(request: Request, call_next):
+    if request.url.path == "/metrics":
+        return await call_next(request)
+
+    started = time.perf_counter()
+    status = 500
+
+    try:
+        response = await call_next(request)
+        status = response.status_code
+        return response
+    finally:
+        route = request.scope.get("route")
+        endpoint = route.path if route else "unmatched"
+
+        REQUEST_COUNT.labels(
+            method=request.method,
+            endpoint=endpoint,
+            status=str(status),
+        ).inc()
+
+        REQUEST_LATENCY.labels(
+            method=request.method,
+            endpoint=endpoint,
+        ).observe(time.perf_counter() - started)
+
+
 # accept exactly 10 features
 class PredictRequest(BaseModel):
     features: list[float] = Field(min_length=10, max_length=10)
@@ -112,6 +153,14 @@ def model_info():
         "model_uri": app.state.model_uri,
         "loaded_at": app.state.loaded_at,
     }
+
+
+@app.get("/metrics")
+def metrics():
+    return Response(
+        content=generate_latest(),
+        media_type=CONTENT_TYPE_LATEST,
+    )
 
 
 # predict and forward the input to the evaluator
