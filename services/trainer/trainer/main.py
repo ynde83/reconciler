@@ -1,13 +1,16 @@
 import io
 import json
 import os
+import signal
 import sys
 import time
 import traceback
 from datetime import UTC, datetime
+from functools import partial
 
 import boto3
 import joblib
+import numpy as np
 import pandas as pd
 from botocore.config import Config
 from botocore.exceptions import ClientError
@@ -15,6 +18,10 @@ from botocore.exceptions import ClientError
 from trainer.train import train
 
 REQUIRED = ["RUN_ID", "DATASET_URI", "S3_ENDPOINT", "S3_ACCESS_KEY", "S3_SECRET_KEY"]
+EXIT_FAILED = 1
+EXIT_TERMINATED = 143
+FAIL_MODES = ("exception", "badmodel", "slow")
+DEFAULT_SLOW_SEC = 600
 
 
 # print one json log line
@@ -57,6 +64,14 @@ def load_config() -> dict:
     missing = [name for name in REQUIRED if not os.environ.get(name)]
     if missing:
         raise RuntimeError(f"missing env: {missing}")
+    bootstrap = os.environ.get("BOOTSTRAP", "false").lower() == "true"
+    fail_inject = os.environ.get("FAIL_INJECT", "")
+    if fail_inject and fail_inject not in FAIL_MODES:
+        raise RuntimeError(
+            f"bad FAIL_INJECT={fail_inject!r}, expected one of {list(FAIL_MODES)}"
+        )
+    if fail_inject and bootstrap:
+        raise RuntimeError("FAIL_INJECT is not allowed with BOOTSTRAP=true")
     return {
         "run_id": os.environ["RUN_ID"],
         "dataset_uri": os.environ["DATASET_URI"],
@@ -64,7 +79,9 @@ def load_config() -> dict:
         "s3_access_key": os.environ["S3_ACCESS_KEY"],
         "s3_secret_key": os.environ["S3_SECRET_KEY"],
         "models_bucket": os.environ.get("MODELS_BUCKET", "models"),
-        "bootstrap": os.environ.get("BOOTSTRAP", "false").lower() == "true",
+        "bootstrap": bootstrap,
+        "fail_inject": fail_inject,
+        "fail_slow_sec": int(os.environ.get("FAIL_SLOW_SEC", str(DEFAULT_SLOW_SEC))),
         "seed": int(os.environ.get("SEED", "42")),
         "base_dataset_uri": os.environ.get(
             "BASE_DATASET_URI", "s3://datasets/base/train.parquet"
@@ -146,7 +163,8 @@ def current_run_id(s3, bucket: str):
 def read_parquet(s3, uri: str) -> pd.DataFrame:
     bucket, key = parse_s3_uri(uri)
     body = s3.get_object(Bucket=bucket, Key=key)["Body"].read()
-    return pd.read_parquet(io.BytesIO(body))
+    # arrow threads may abort the process with 134 on a quick exit
+    return pd.read_parquet(io.BytesIO(body), use_threads=False)
 
 
 # load the champion model from current.json, none if missing
@@ -159,6 +177,19 @@ def load_champion(s3, bucket: str):
     model_bucket, model_key = parse_s3_uri(current["model_uri"])
     body = s3.get_object(Bucket=model_bucket, Key=model_key)["Body"].read()
     return joblib.load(io.BytesIO(body)), current["run_id"]
+
+
+# shuffle and invert labels to get a weak model
+def corrupt_labels(df: pd.DataFrame, seed: int) -> pd.DataFrame:
+    rng = np.random.default_rng(seed)
+    # a plain shuffle keeps ~68% positives, so "all positive" still scores F1 ~0.8
+    return df.assign(y=1 - rng.permutation(df["y"].to_numpy()))
+
+
+# log termination and exit with 143
+def handle_sigterm(run_id: str, signum, frame) -> None:
+    log("WARNING", "trainer_terminated", run_id=run_id, signal=signum)
+    sys.exit(EXIT_TERMINATED)
 
 
 # train one run and upload artifacts, metrics last
@@ -185,6 +216,12 @@ def run(cfg: dict, s3) -> None:
     df = read_parquet(s3, cfg["dataset_uri"])
     log("INFO", "dataset_loaded", run_id=run_id, rows=len(df))
 
+    fail_inject = cfg.get("fail_inject", "")
+    if fail_inject == "exception":
+        raise RuntimeError("injected failure: FAIL_INJECT=exception")
+    if fail_inject == "badmodel":
+        df = corrupt_labels(df, cfg["seed"])
+
     # bootstrap trains on the base data alone, there is no champion yet
     if cfg["bootstrap"]:
         base_df, champion, champion_run_id = None, None, None
@@ -193,12 +230,23 @@ def run(cfg: dict, s3) -> None:
         champion, champion_run_id = load_champion(s3, bucket)
         log("INFO", "champion_loaded", run_id=run_id, champion_run_id=champion_run_id)
 
+    if fail_inject == "slow":
+        log("WARNING", "slow_injected", run_id=run_id, sleep_sec=cfg["fail_slow_sec"])
+        time.sleep(cfg["fail_slow_sec"])
+
+    train_started = time.monotonic()
     model, metrics, baseline = train(
         df,
         seed=cfg["seed"],
         base_df=base_df,
         base_fraction=cfg["base_fraction"],
         champion=champion,
+    )
+    log(
+        "INFO",
+        "model_trained",
+        run_id=run_id,
+        train_sec=round(time.monotonic() - train_started, 3),
     )
     log(
         "INFO",
@@ -233,6 +281,7 @@ def run(cfg: dict, s3) -> None:
 def main() -> int:
     try:
         cfg = load_config()
+        signal.signal(signal.SIGTERM, partial(handle_sigterm, cfg["run_id"]))
         log(
             "INFO",
             "trainer_start",
@@ -240,13 +289,14 @@ def main() -> int:
             dataset_uri=cfg["dataset_uri"],
             bootstrap=cfg["bootstrap"],
             seed=cfg["seed"],
+            fail_inject=cfg["fail_inject"],
         )
         run(cfg, make_s3(cfg))
         log("INFO", "trainer_done", run_id=cfg["run_id"])
         return 0
     except Exception as e:  # noqa: BLE001
         log("ERROR", "trainer_failed", error=str(e), exc_info=traceback.format_exc())
-        return 1
+        return EXIT_FAILED
 
 
 if __name__ == "__main__":

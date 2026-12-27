@@ -16,6 +16,16 @@ Batch job. Reads a parquet dataset from S3, trains the model, uploads artifacts 
 | `SEED` | no | `42` | |
 | `BASE_DATASET_URI` | no | `s3://datasets/base/train.parquet` | old data mixed into training, not used with `BOOTSTRAP=true` |
 | `BASE_FRACTION` | no | `0.3` | share of `BASE_DATASET_URI` rows added to the new data |
+| `FAIL_INJECT` | no | empty | failure test: `exception`, `badmodel` or `slow`. Any other value, or any value with `BOOTSTRAP=true`, is a config error |
+| `FAIL_SLOW_SEC` | no | `600` | seconds to sleep before training when `FAIL_INJECT=slow` |
+
+`FAIL_INJECT` modes:
+
+- `exception`: raises right after `dataset_loaded`, nothing is uploaded, exit 1.
+- `badmodel`: labels of the new rows are shuffled and inverted before training, so F1 is far below 0.80 (about 0.2). Artifacts are written and exit is 0, rejecting the model is the gate's job. The holdout labels are corrupted too, so the champion F1 in `metrics.json` is also wrong in this mode (about 0.4 instead of 0.7). Use it only to test the reject path.
+- `slow`: sleeps `FAIL_SLOW_SEC` before training, to hit `activeDeadlineSeconds` of the Job.
+
+Use a new `RUN_ID` for every failure test, otherwise a finished run only logs `run_already_completed` and exits 0.
 
 ## Output
 
@@ -33,7 +43,11 @@ In normal mode the trainer never touches `current.json`, promotion is the contro
 
 Running again with the same `RUN_ID` does nothing: logs `run_already_completed` and exits 0. A bootstrap that crashed between `metrics.json` and `current.json` writes the missing pointer on retry.
 
-Exit code 0 means artifacts are written. 1 means something broke (missing env, S3 unreachable, etc.), check the `trainer_failed` log line.
+Exit codes:
+
+- `0`: artifacts are written (model quality is not checked here).
+- `1`: something broke (missing env, bad config, S3 unreachable, etc.), check the `trainer_failed` log line.
+- `143`: got SIGTERM (pod deleted or `activeDeadlineSeconds` hit). The trainer logs `trainer_terminated` with `run_id` and exits. `metrics.json` is not written, so the run counts as incomplete.
 
 ## Build and run
 
