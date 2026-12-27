@@ -3,7 +3,7 @@ import os
 
 import boto3
 from botocore.config import Config
-from datagen import generate
+from datagen import DRIFT_CONCEPT, DRIFT_SHIFT, generate
 
 s3 = boto3.client(
     "s3",
@@ -22,7 +22,10 @@ for bucket in ("datasets", "models"):
 
 for key, df in [
     ("base/train.parquet", generate(5000, seed=42)),
-    ("incoming/latest.parquet", generate(3000, shift=1.5, concept="v2", seed=7)),
+    (
+        "incoming/latest.parquet",
+        generate(3000, shift=DRIFT_SHIFT, concept=DRIFT_CONCEPT, seed=7),
+    ),
 ]:
     buf = io.BytesIO()
     df.to_parquet(buf, index=False)

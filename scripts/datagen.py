@@ -9,6 +9,8 @@ FEATURE_NAMES = [f"f{i}" for i in range(N_FEATURES)]
 
 DRIFT_FEATURES = [3, 7, 9]  # drift parameters
 DRIFT_SCALE = 1.3
+DRIFT_SHIFT = 1.5
+DRIFT_CONCEPT = "v2"
 NOISE_STD = 0.5
 
 

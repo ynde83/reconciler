@@ -4,11 +4,7 @@ import time
 from collections import Counter
 
 import httpx
-from datagen import FEATURE_NAMES, generate
-
-# same drift as datasets/incoming/latest.parquet
-SHIFT = 1.5
-CONCEPT = "v2"
+from datagen import DRIFT_CONCEPT, DRIFT_SHIFT, FEATURE_NAMES, generate
 
 REPORT_EVERY_SEC = 10
 
@@ -28,7 +24,7 @@ def parse_args():
 def make_rows(n, drift, seed):
     # keyword args: the second positional arg of generate is shift
     if drift == "shift":
-        df = generate(n, shift=SHIFT, concept=CONCEPT, seed=seed)
+        df = generate(n, shift=DRIFT_SHIFT, concept=DRIFT_CONCEPT, seed=seed)
     else:
         df = generate(n, seed=seed)
     return df[FEATURE_NAMES].values.tolist()
