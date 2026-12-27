@@ -20,13 +20,15 @@ def test_deterministic():
 
     assert m1["candidate"] == m2["candidate"]
 
+
 def test_small_data():
-    df = generate(500) #prepare small dataset
+    df = generate(500)  # prepare small dataset
 
     _, metrics, _ = train(df)
 
     assert 0 <= metrics["candidate"] <= 1
     assert metrics["holdout_size"] == 100
+
 
 def test_baseline_format():
     df = generate(2000)
@@ -40,6 +42,7 @@ def test_baseline_format():
         assert len(stats["edges"]) == 9, name
         assert len(stats["props"]) == 10, name
         assert sum(stats["props"]) == pytest.approx(1.0), name
+
 
 def test_different_seeds():
     df = generate(2000)

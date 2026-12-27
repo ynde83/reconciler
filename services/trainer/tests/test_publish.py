@@ -11,7 +11,6 @@ sys.path.insert(0, str(HERE.parents[1]))
 sys.path.insert(0, str(HERE.parents[3] / "scripts"))
 
 from datagen import generate
-
 from trainer.main import run, upload_checked
 
 RUN = "runs/run-0002"
