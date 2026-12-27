@@ -47,7 +47,7 @@ Exit codes:
 
 - `0`: artifacts are written (model quality is not checked here).
 - `1`: something broke (missing env, bad config, S3 unreachable, etc.), check the `trainer_failed` log line.
-- `143`: got SIGTERM (pod deleted or `activeDeadlineSeconds` hit). The trainer logs `trainer_terminated` with `run_id` and exits. `metrics.json` is not written, so the run counts as incomplete.
+- `143`: got SIGTERM (pod deleted or `activeDeadlineSeconds` hit). The trainer logs `trainer_terminated` with `run_id` and exits. Usually `metrics.json` is not there yet and the run is incomplete. If SIGTERM came right after it was uploaded, the run is complete. Rerunning with the same `RUN_ID` is safe in both cases.
 
 ## Build and run
 
