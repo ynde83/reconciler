@@ -1,4 +1,4 @@
-# confirm drift after two checks in a row, then cool down
+# confirm drift after two checks in a row, stay silent during cooldown
 class DriftDetector:
     def __init__(self, cooldown_sec: float):
         self.cooldown_sec = cooldown_sec
@@ -15,13 +15,17 @@ class DriftDetector:
         if is_drift:
             if self.state == "SUSPECTED":
                 self.state = "CONFIRMED"
-                self.cooldown_until = now + self.cooldown_sec
                 return True
             self.state = "SUSPECTED"
             return False
 
         self.state = "OK"
         return False
+
+    # start the silence after the event is published
+    def start_cooldown(self, now: float) -> None:
+        self.state = "COOLDOWN"
+        self.cooldown_until = now + self.cooldown_sec
 
     # return seconds left in cooldown
     def cooldown_remaining(self, now: float) -> float:

@@ -1,5 +1,6 @@
 # drift-evaluator: collects model-api inputs, checks psi on a timer, publishes drift events to nats
 import asyncio
+import math
 import os
 import threading
 import time
@@ -8,7 +9,7 @@ from contextlib import asynccontextmanager
 
 import nats
 import numpy as np
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
 from evaluator.baseline import load_baseline, make_s3
@@ -77,7 +78,7 @@ async def on_nats_error(e: Exception):
     log("WARNING", "nats_error", error=str(e))
 
 
-# publish the pending event, keep it on failure
+# publish the pending event and start cooldown, keep it on failure
 async def flush_pending(js):
     event = state["pending_event"]
     if event is None:
@@ -85,6 +86,7 @@ async def flush_pending(js):
     sent = await publish_event(js, event)
     if sent:
         state["pending_event"] = None
+        detector.start_cooldown(time.time())
 
 
 # run drift checks on a timer and publish confirmed drift
@@ -94,6 +96,9 @@ async def check_loop():
         await asyncio.sleep(CHECK_INTERVAL)
         try:
             await flush_pending(state["js"])
+            # wait until the confirmed event is out, do not build another one
+            if state["pending_event"] is not None:
+                continue
 
             # numpy work runs in a thread so the event loop stays free
             report = await loop.run_in_executor(None, run_check)
@@ -189,6 +194,9 @@ class IngestRequest(BaseModel):
 # add one input row to the window
 @app.post("/ingest", status_code=202)
 def ingest(req: IngestRequest):
+    # python json accepts NaN and Infinity, they only take up window space
+    if not all(math.isfinite(x) for x in req.features):
+        raise HTTPException(status_code=422, detail="features must be finite numbers")
     with lock:
         window.append(req.features)
     return {"accepted": True}
