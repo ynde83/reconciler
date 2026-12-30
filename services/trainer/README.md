@@ -49,6 +49,31 @@ Exit codes:
 - `1`: something broke (missing env, bad config, S3 unreachable, etc.), check the `trainer_failed` log line.
 - `143`: got SIGTERM (pod deleted or `activeDeadlineSeconds` hit). The trainer logs `trainer_terminated` with `run_id` and exits. Usually `metrics.json` is not there yet and the run is incomplete. If SIGTERM came right after it was uploaded, the run is complete. Rerunning with the same `RUN_ID` is safe in both cases.
 
+## Resources
+
+Measured in Docker on x86-64 with 3000 new rows and 30% of the base data:
+
+| Limits | Wall time | Result |
+|---|---|---|
+| `--cpus=1 --memory=1g` | 2.2-3.0 s | exit 0, peak RSS 233 MB |
+| `--cpus=0.5 --memory=1g` | about 5 s | exit 0 |
+| `--cpus=0.25 --memory=1g` | about 10 s | exit 0 |
+| `--cpus=1 --memory=155m` | 2.3-2.8 s | exit 0 |
+| `--cpus=1 --memory=150m` | | exit 137, OOMKilled |
+
+Training itself takes about 0.05 s, the rest is imports and S3.
+
+Recommended for the Job:
+
+| | requests | limits |
+|---|---|---|
+| cpu | `250m` | `1` |
+| memory | `256Mi` | `512Mi` |
+
+`activeDeadlineSeconds: 300`. Three times the run time is about 10 s, which is too short: the deadline also covers scheduling the pod and pulling the ~760 MB image. Keep it below `FAIL_SLOW_SEC` (600 by default), otherwise the `slow` test finishes on its own and the Job succeeds.
+
+`OMP_NUM_THREADS=1` is set in the image. Without it the math libraries start one thread per host CPU and ignore the container limit.
+
 ## Build and run
 
 ```bash
