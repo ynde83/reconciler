@@ -5,9 +5,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 HERE = Path(__file__).resolve()
-sys.path.insert(0, str(HERE.parents[1]))             
-sys.path.insert(0, str(HERE.parents[3] / "scripts")) 
-sys.path.insert(0, str(HERE.parents[0]))              
+sys.path.insert(0, str(HERE.parents[1]))
+sys.path.insert(0, str(HERE.parents[3] / "scripts"))
+sys.path.insert(0, str(HERE.parents[0]))
 
 from datagen import FEATURE_NAMES, generate
 from evaluator import main
@@ -30,11 +30,22 @@ def clean():
 # send every row of a dataframe to /ingest
 def fill(df):
     for row in df[FEATURE_NAMES].to_numpy():
-        assert client.post("/ingest", json={"features": row.tolist()}).status_code == 202
+        assert (
+            client.post("/ingest", json={"features": row.tolist()}).status_code == 202
+        )
 
 
 def test_ingest_validation():
     assert client.post("/ingest", json={"features": [1, 2]}).status_code == 422
+
+
+# raw body: json= can't encode NaN
+@pytest.mark.parametrize("bad", ["NaN", "Infinity", "-Infinity"])
+def test_ingest_rejects_non_finite(bad):
+    body = f'{{"features": [{bad}, 0, 0, 0, 0, 0, 0, 0, 0, 0]}}'
+    headers = {"content-type": "application/json"}
+    assert client.post("/ingest", content=body, headers=headers).status_code == 422
+    assert len(main.window) == 0
 
 
 def test_warmup_status():

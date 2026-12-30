@@ -11,6 +11,7 @@ FastAPI service. Downloads the model from S3 on startup and serves predictions. 
 | `S3_ENDPOINT` | yes | with scheme, `http://minio:9000` |
 | `S3_ACCESS_KEY` | yes | from Secret |
 | `S3_SECRET_KEY` | yes | from Secret |
+| `EVALUATOR_URL` | no | full path with `/ingest`, `http://drift-evaluator:8080/ingest`. Empty means forwarding is off |
 
 If the model can't be loaded the process keeps running, `/ready` returns 503, and the reason is in the `model_load_failed` log line.
 

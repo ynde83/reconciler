@@ -4,6 +4,8 @@ import os
 import nats
 from nats.js.api import StreamConfig
 
+MAX_AGE_SEC = 24 * 60 * 60
+
 
 # create the MLOPS stream if it does not exist
 async def main():
@@ -14,8 +16,15 @@ async def main():
         info = await js.stream_info("MLOPS")
         print("stream exists:", info.config.subjects)
     except nats.js.errors.NotFoundError:
-        await js.add_stream(StreamConfig(name="MLOPS", subjects=["mlops.>"], duplicate_window=120))
+        config = StreamConfig(
+            name="MLOPS",
+            subjects=["mlops.>"],
+            max_age=MAX_AGE_SEC,
+            duplicate_window=120,
+        )
+        await js.add_stream(config)
         print("stream created: MLOPS")
     await nc.close()
+
 
 asyncio.run(main())

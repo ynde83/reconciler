@@ -1,6 +1,6 @@
 # drift-evaluator
 
-FastAPI service. Keeps a sliding window of the last `WINDOW_SIZE` requests (sent by model-api), computes PSI per feature against the baseline of the current champion every `CHECK_INTERVAL` seconds and publishes a CloudEvent `mlops.drift.detected` to NATS JetStream when drift is confirmed by two checks in a row. After an event it stays silent for `COOLDOWN_SEC`.
+FastAPI service. Keeps a sliding window of the last `WINDOW_SIZE` requests (sent by model-api), computes PSI per feature against the baseline of the current champion every `CHECK_INTERVAL` seconds and publishes a CloudEvent `mlops.drift.detected` to NATS JetStream when drift is confirmed by two checks in a row. After an event is published it stays silent for `COOLDOWN_SEC`. If NATS is down, the same event is retried every cycle and the silence starts only when it gets through.
 
 On startup it reads `models/current.json` -> `baseline_uri` -> `baseline_stats.json`. If the baseline or NATS is unavailable the process exits with a JSON error line (`baseline_load_failed` / `nats_connect_failed`) and Kubernetes restarts it. The stream `MLOPS` must exist (`scripts/nats_dev_setup.py` or the `nats-init` Job).
 
@@ -27,7 +27,7 @@ Port 8080.
 
 | Endpoint | |
 |---|---|
-| `POST /ingest` | `{"features": [10 floats]}` returns 202, 422 on bad length |
+| `POST /ingest` | `{"features": [10 floats]}` returns 202, 422 on bad length, NaN or Infinity |
 | `GET /status` | `{"state", "window_fill", "last_psi", "drifted_features", "cooldown_remaining_sec", "baseline_run_id"}` |
 
 States: `WARMUP` -> `OK` -> `SUSPECTED` -> `CONFIRMED` -> `COOLDOWN`.
